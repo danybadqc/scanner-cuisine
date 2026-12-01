@@ -30,6 +30,11 @@
   .ligne { display: flex; gap: 8px; margin-top: 10px; }
   .ligne input { flex: 1; min-width: 0; }
   .ligne button { width: auto; margin: 0; padding: 12px 16px; }
+  .tri-inv { flex-wrap: wrap; }
+  .tri-inv .bascule { flex: 1 1 220px; }
+  .tri-inv .bascule button { flex: 1; padding: 10px 6px; font-size: 15px; }
+  .tri-inv select { flex: 1 1 200px; width: auto; min-width: 0; margin: 0; padding: 10px; }
+  .groupe h4 { font-size: 14px; margin: 10px 0 2px; color: #80868b; font-weight: 600; }
   .qte { display: flex; align-items: center; gap: 10px; }
   .qte button { width: 56px; margin: 0; font-size: 22px; padding: 8px; }
   .qte input { width: 80px; text-align: center; }
@@ -431,6 +436,13 @@
         <input id="recherche" type="search" placeholder="Chercher un produit">
         <button id="btn-rafraichir" class="secondaire">Rafraîchir</button>
       </div>
+      <div class="ligne tri-inv">
+        <div class="bascule" id="inv-tri">
+          <button data-v="emplacement">Par endroit</button>
+          <button data-v="categorie">Par catégorie</button>
+        </div>
+        <select id="inv-categorie" aria-label="Afficher une seule catégorie"></select>
+      </div>
       <div id="message-inv" class="info">Chargement…</div>
       <div id="liste-inv"></div>
       <button id="btn-vider" hidden>Vider tout l'inventaire (mode développement)</button>
@@ -505,7 +517,7 @@
   </div>
 
 <script>
-  const VERSION = '0.24';
+  const VERSION = '0.25';
   const EMPLACEMENTS = ['Garde-manger', 'Frigo', 'Congélateur'];
   const URL_SCRIPT = 'https://script.google.com/macros/s/AKfycbyecdctXiXUCFCJG8vZOe7R4xSZ8X5t-KrLKnfrnUo9-KEGZGxA-msCBjgMhyifPVA0/exec';
   const formats = ['ean_13', 'ean_8', 'upc_a', 'upc_e']; // codes-barres des produits d'épicerie
@@ -1196,25 +1208,78 @@
     return { texte: 'date limite ' + date, classe: '' };
   }
 
+  // Tri (par endroit ou par catégorie) et filtre de catégorie : retenus sur cet appareil
+  let triInv = 'emplacement', catInv = '';
+  try { triInv = localStorage.getItem('triInv') === 'categorie' ? 'categorie' : 'emplacement'; catInv = localStorage.getItem('catInv') || ''; } catch (e) {}
+  const SANS_CAT = '(sans catégorie)';
+  const catDe = a => CATEGORIES_ARBRE[a.categorie] ? a.categorie : (a.categorie || SANS_CAT);
+  const ordreCats = presentes => Object.keys(CATEGORIES_ARBRE).filter(c => presentes.includes(c))
+    .concat(presentes.filter(c => !CATEGORIES_ARBRE[c] && c !== SANS_CAT).sort((x, y) => x.localeCompare(y, 'fr')))
+    .concat(presentes.includes(SANS_CAT) ? [SANS_CAT] : []);
+  bascule('inv-tri', triInv);
+  document.querySelectorAll('#inv-tri button').forEach(b => b.onclick = () => {
+    triInv = b.dataset.v; bascule('inv-tri', triInv);
+    try { localStorage.setItem('triInv', triInv); } catch (e) {}
+    dessinerInventaire();
+  });
+  $('inv-categorie').onchange = () => {
+    catInv = $('inv-categorie').value;
+    try { localStorage.setItem('catInv', catInv); } catch (e) {}
+    dessinerInventaire();
+  };
+  // Menu « Toutes les catégories » + les catégories présentes dans l'inventaire, avec leur nombre de produits
+  function majMenuCategories() {
+    const sel = $('inv-categorie');
+    const compte = {};
+    articles.forEach(a => { const c = catDe(a); compte[c] = (compte[c] || 0) + 1; });
+    const cats = ordreCats(Object.keys(compte));
+    if (catInv && !compte[catInv]) cats.push(catInv);   // garder le choix même si la catégorie est vide pour l'instant
+    sel.innerHTML = '';
+    sel.append(new Option('Toutes les catégories (' + articles.length + ')', ''));
+    cats.forEach(c => sel.append(new Option(c + ' (' + (compte[c] || 0) + ')', c)));
+    sel.value = catInv;
+  }
+
   function dessinerInventaire() {
+    majMenuCategories();
     const filtre = sansAccents($('recherche').value.trim());
     const liste = $('liste-inv');
     liste.innerHTML = '';
-    const visibles = articles.filter(a => !filtre || sansAccents(a.nom + ' ' + a.marque).includes(filtre));
-    const groupes = EMPLACEMENTS.concat([...new Set(visibles.map(a => a.emplacement))].filter(e => !EMPLACEMENTS.includes(e)));
-    groupes.forEach(emp => {
-      const items = visibles.filter(a => a.emplacement === emp).sort((x, y) => x.nom.localeCompare(y.nom, 'fr'));
+    const visibles = articles.filter(a => (!filtre || sansAccents(a.nom + ' ' + a.marque).includes(filtre)) && (!catInv || catDe(a) === catInv));
+    const parNom = (x, y) => x.nom.localeCompare(y.nom, 'fr');
+    const ajouterGroupe = (titre, items, sousGroupes) => {
       if (!items.length) return;
       const groupe = document.createElement('div');
       groupe.className = 'groupe';
       const h = document.createElement('h3');
-      h.textContent = (emp || 'Sans emplacement') + ' (' + items.length + ')';
+      h.textContent = titre + ' (' + items.length + ')';
       groupe.append(h);
-      items.forEach(a => groupe.append(elementArticle(a)));
+      if (sousGroupes) {
+        sousGroupes.forEach(([st, si]) => {
+          if (!si.length) return;
+          const h4 = document.createElement('h4'); h4.textContent = st + ' (' + si.length + ')';
+          groupe.append(h4);
+          si.sort(parNom).forEach(a => groupe.append(elementArticle(a)));
+        });
+      } else items.sort(parNom).forEach(a => groupe.append(elementArticle(a)));
       liste.append(groupe);
-    });
+    };
+    if (triInv === 'categorie') {
+      ordreCats([...new Set(visibles.map(catDe))]).forEach(cat => {
+        const items = visibles.filter(a => catDe(a) === cat);
+        const sousListe = CATEGORIES_ARBRE[cat] || [];
+        // Catégorie avec sous-catégories : un sous-titre par sous-catégorie (dans l'ordre de la liste), « Autres » à la fin
+        const sg = sousListe.length ? sousListe.map(sc => [sc, items.filter(a => a.sousCategorie === sc)])
+          .concat([['Autres', items.filter(a => !sousListe.includes(a.sousCategorie))]]) : null;
+        ajouterGroupe(cat, items, sg);
+      });
+    } else {
+      const groupes = EMPLACEMENTS.concat([...new Set(visibles.map(a => a.emplacement))].filter(e => !EMPLACEMENTS.includes(e)));
+      groupes.forEach(emp => ajouterGroupe(emp || 'Sans emplacement', visibles.filter(a => a.emplacement === emp)));
+    }
     if (articles.length && !visibles.length) {
-      const p = document.createElement('p'); p.className = 'sous'; p.textContent = 'Aucun produit ne correspond à la recherche.';
+      const p = document.createElement('p'); p.className = 'sous';
+      p.textContent = filtre ? 'Aucun produit ne correspond à la recherche' + (catInv ? ' dans cette catégorie.' : '.') : 'Aucun produit de cette catégorie en inventaire.';
       liste.append(p);
     }
   }
