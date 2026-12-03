@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#1a73e8">
 <title>Scanner cuisine</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cuisine">
 <style>
   * { box-sizing: border-box; }
   body { font-family: Arial, sans-serif; margin: 0; padding: 16px; background: #f6f7f9; color: #1f2328; }
@@ -86,6 +92,8 @@
   #btn-vider.etape1 { background: #fce8e6; color: #c5221f; border-color: #d93025; }
   #btn-vider.etape2 { background: #d93025; color: #fff; border-color: #d93025; }
   #lien-dev { display: block; margin-top: 8px; text-align: center; color: #5f6368; font-size: 14px; }
+  #lien-installer[hidden] { display: none; }
+  #lien-installer { display: block; margin-top: 8px; text-align: center; color: #1a73e8; font-size: 14px; font-weight: bold; }
   #version { text-align: center; color: #9aa0a6; font-size: 12px; margin: 8px 0 0; }
   .vignette { width: 48px; height: 48px; flex: none; border-radius: 8px; object-fit: contain; background: #f1f3f4; cursor: pointer; }
   div.vignette { display: flex; align-items: center; justify-content: center; color: #9aa0a6; font-size: 20px; font-weight: bold; }
@@ -513,11 +521,12 @@
 
     <a id="lien-cle" href="#">Changer la clé secrète</a>
     <a id="lien-dev" href="#"></a>
+    <a id="lien-installer" href="#" hidden>Installer l'app sur l'écran d'accueil</a>
     <p id="version"></p>
   </div>
 
 <script>
-  const VERSION = '0.26';
+  const VERSION = '0.27';
   const EMPLACEMENTS = ['Garde-manger', 'Frigo', 'Congélateur'];
   const URL_SCRIPT = 'https://script.google.com/macros/s/AKfycbyecdctXiXUCFCJG8vZOe7R4xSZ8X5t-KrLKnfrnUo9-KEGZGxA-msCBjgMhyifPVA0/exec';
   const formats = ['ean_13', 'ean_8', 'upc_a', 'upc_e']; // codes-barres des produits d'épicerie
@@ -2056,6 +2065,26 @@
   afficherEcran();
   adapterAppareil();
   window.matchMedia('(min-width: 800px)').addEventListener('change', adapterAppareil);
+
+  // Icône sur l'écran d'accueil (0.27) : service worker + lien « Installer l'app » quand Chrome le permet
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+  let invitationInstall = null;
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    invitationInstall = e;
+    $('lien-installer').hidden = false;
+  });
+  $('lien-installer').onclick = async ev => {
+    ev.preventDefault();
+    if (!invitationInstall) return;
+    invitationInstall.prompt();
+    await invitationInstall.userChoice.catch(() => {});
+    invitationInstall = null;
+    $('lien-installer').hidden = true;
+  };
+  window.addEventListener('appinstalled', () => { $('lien-installer').hidden = true; });
 </script>
 </body>
 </html>
