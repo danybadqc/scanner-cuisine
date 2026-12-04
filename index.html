@@ -25,6 +25,8 @@
   .bascule { display: flex; gap: 6px; }
   .bascule button { margin: 0; background: #e3e6ea; color: #1f2328; padding: 12px 6px; font-size: 16px; }
   .bascule button.actif { background: #1a73e8; color: #fff; }
+  .bascule:has(> button[data-v="Réserve"]) button { font-size: 14px; padding: 12px 2px; min-width: 0; }
+  @media (max-width: 420px) { .carte .bascule:has(> button[data-v="Réserve"]) button, .fiche .bascule:has(> button[data-v="Réserve"]) button { font-size: 13px; } }
   #mode-zone .bascule button.actif[data-v="retirer"] { background: #d93025; }
   #video-zone { position: relative; width: 100%; aspect-ratio: 4 / 3; background: #000; border-radius: 12px; overflow: hidden; margin-top: 12px; }
   video { width: 100%; height: 100%; object-fit: cover; }
@@ -211,6 +213,7 @@
           <button data-v="Garde-manger">Garde-manger</button>
           <button data-v="Frigo">Frigo</button>
           <button data-v="Congélateur">Congélateur</button>
+          <button data-v="Réserve">Réserve</button>
         </div>
       </div>
     </div>
@@ -290,6 +293,7 @@
         <button data-v="Garde-manger">Garde-manger</button>
         <button data-v="Frigo">Frigo</button>
         <button data-v="Congélateur">Congélateur</button>
+        <button data-v="Réserve">Réserve</button>
       </div>
 
       <label for="f-qte">Quantité</label>
@@ -384,6 +388,7 @@
           <button data-v="Garde-manger">Garde-manger</button>
           <button data-v="Frigo">Frigo</button>
           <button data-v="Congélateur">Congélateur</button>
+          <button data-v="Réserve">Réserve</button>
         </div>
         <p id="m-info-emp" class="sous"></p>
         <label for="m-qte">Quantité</label>
@@ -426,6 +431,7 @@
           <button data-v="Garde-manger">Garde-manger</button>
           <button data-v="Frigo">Frigo</button>
           <button data-v="Congélateur">Congélateur</button>
+          <button data-v="Réserve">Réserve</button>
         </div>
         <label for="a-qte">Quantité</label>
         <div class="qte">
@@ -490,7 +496,7 @@
             <p class="aide">Une ligne par produit (code-barre facultatif entre crochets : 3 × Spaghetti 500 g [8076809513388]). La boîte sera déballée automatiquement à chaque ajout.</p>
             <label for="p-emplacement">Emplacement habituel</label>
             <select id="p-emplacement">
-              <option value="">—</option><option>Garde-manger</option><option>Frigo</option><option>Congélateur</option>
+              <option value="">—</option><option>Garde-manger</option><option>Frigo</option><option>Congélateur</option><option>Réserve</option>
             </select>
             <label>Image</label>
             <div id="p-image-zone">
@@ -526,8 +532,8 @@
   </div>
 
 <script>
-  const VERSION = '0.28';
-  const EMPLACEMENTS = ['Garde-manger', 'Frigo', 'Congélateur'];
+  const VERSION = '0.29';
+  const EMPLACEMENTS = ['Garde-manger', 'Frigo', 'Congélateur', 'Réserve'];
   const URL_SCRIPT = 'https://script.google.com/macros/s/AKfycbyecdctXiXUCFCJG8vZOe7R4xSZ8X5t-KrLKnfrnUo9-KEGZGxA-msCBjgMhyifPVA0/exec';
   const formats = ['ean_13', 'ean_8', 'upc_a', 'upc_e']; // codes-barres des produits d'épicerie
   const $ = id => document.getElementById(id);
@@ -1024,7 +1030,7 @@
   }
 
   function rafaleScan(code) {
-    if (!empRafale) { afficher('Choisis d\'abord où tu es : Garde-manger, Frigo ou Congélateur.', 'erreur'); bip(false); return; }
+    if (!empRafale) { afficher('Choisis d\'abord où tu es : Garde-manger, Frigo, Congélateur ou Réserve.', 'erreur'); bip(false); return; }
     dernierCode = code; finDernierCode = Date.now() + 2500;   // la caméra ne recompte pas le même produit tout de suite
     const l = ligneRafale(code, empRafale);
     l.attente++;
@@ -1826,8 +1832,8 @@
     'Charcuteries et plats préparés': { 'Frigo': 5, 'Congélateur': 60 },
     'Plats cuisinés': { 'Frigo': 3, 'Congélateur': 90 },
     'Produits laitiers et œufs': { 'Frigo': 7, 'Congélateur': 60 },
-    'Fruits et Légumes': { 'Garde-manger': 5, 'Frigo': 5, 'Congélateur': 240 },
-    'Pains et pâtisseries': { 'Garde-manger': 4, 'Frigo': 7, 'Congélateur': 90 },
+    'Fruits et Légumes': { 'Garde-manger': 5, 'Réserve': 5, 'Frigo': 5, 'Congélateur': 240 },
+    'Pains et pâtisseries': { 'Garde-manger': 4, 'Réserve': 4, 'Frigo': 7, 'Congélateur': 90 },
     'Produits surgelés': { 'Frigo': 2, 'Congélateur': 180 },
     '': { 'Frigo': 4, 'Congélateur': 90 }
   };
@@ -1879,7 +1885,7 @@
       }
       const r2 = document.createElement('div'); r2.className = 'rang';
       const sel = document.createElement('select');
-      ['Congélateur', 'Frigo', 'Garde-manger'].forEach(e => sel.append(new Option(e, e)));
+      ['Congélateur', 'Frigo', 'Garde-manger', 'Réserve'].forEach(e => sel.append(new Option(e, e)));
       sel.value = g.emp;
       const dt = document.createElement('input'); dt.type = 'date'; dt.value = g.date; dt.title = 'Date limite (suggérée, modifiable)';
       sel.onchange = () => {
